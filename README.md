@@ -1,8 +1,6 @@
 # OAK (Oscillating Atomic Kernel)
 
-**OAK** is a GPU- and Apple-Metal-accelerated crystallographic direct-phasing and signed dynamic density modification (DDM) suite built in PyTorch, Gemmi, and NumPy. Inspired by ACORN, it supports **X-ray (`-x`)**, **Neutron (`-d`)**, and **Electron (`-e`)** diffraction across CUDA GPUs, Apple Silicon Metal (`mps`), and CPU.
-
-For atomic-resolution neutron macromolecular crystallography, OAK implements a smooth real-space density modification curve paired with a radial covalent X–¹H shell mask and internal three-fold cross-validation to preserve physically negative ¹H nuclear scattering peaks during *ab initio* phase extension.
+**OAK** is a set of GPU accelerated crystallographic phasing and dynamic density modification (DDM) scripts built in PyTorch, Gemmi, and NumPy. Inspired by ACORN, it supports **X-ray (`-x`)**, **Neutron (`-d`)**, and **Electron (`-e`)** diffraction. PyTorch natively supports CUDA GPUs, Apple Silicon Metal (`mps`), and CPU. Your installation will dictate how it works. 
 
 ## Installation
 
@@ -14,9 +12,19 @@ python -m pip install -e .
 
 **Dependencies:** `python >= 3.10`, `numpy >= 1.24`, `gemmi >= 0.6.5`, `torch >= 2.0`.
 
-## Command-Line Suite
+## Try this before you run anything
 
-Every subcommand accepts `--help` and can be run directly (`oak-<cmd>`) or via `oak <cmd>`:
+```bash
+python -c "import torch; print('cuda:', torch.cuda.is_available(), '| mps (Metal):', torch.backends.mps.is_available())"
+```
+
+On metal, you should see: 
+
+cuda: False | mps (Metal): True
+
+## Command-Line use
+
+Every subcommand accepts `--help` and can be run by (`oak-<cmd>`) or via `oak <cmd>`:
 
 | Command | Purpose |
 | :--- | :--- |
@@ -38,16 +46,18 @@ Run signed neutron DDM starting from placed heavy-atom fragment coordinates:
 oak-dm -d work.mtz --pdb seed_fragments.pdb -o oak_signed.mtz --json-out metrics.json
 ```
 
-Run *ab initio* fragment placement + phase extension on deposited crambin neutron data:
+Experimental all-in-one small molecule solver for ED data: 
 
 ```bash
-oak-seed -d examples_data/4fc1-sf.cif --mode helix --copies 2 --exhaustive -o helices.pdb --phased-out crambin_phased.mtz
+oak-solve -e XDS_ASCII.HKL --formula "C18 H20 N2 O4" --z 4 -o sol_default
 ```
 
-Run the test suite:
+Same thing as above from SHELX style HKL INS
 
 ```bash
-pytest tests -v
+oak-solve -e data.hkl --ins data.ins -o sol_default
 ```
 
-See [`USER_MANUAL.md`](USER_MANUAL.md) for full CLI flags and workflow documentation, and [`LICENSE`](LICENSE) (MIT License) for licensing terms.
+You can add '--sg "P 21 21 21" etc before '-o ....' if the space group is known. 
+
+[`LICENSE`](LICENSE) (MIT License)
