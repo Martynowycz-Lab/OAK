@@ -9,6 +9,7 @@ description = "OAK (Oscillating Atomic Kernel): Multi-radiation (-x X-ray, -d Ne
 requires-python = ">=3.10"
 dependencies = [
     "numpy>=1.24",
+    "scipy>=1.10",
     "gemmi>=0.6.5",
     "torch>=2.0",
 ]

@@ -1,4 +1,4 @@
-"""Electron DDM from single atomic sites in P21 or small-molecule P212121."""
+"""Single-atom phasing in any space group via Gemmi Cheshire sampling."""
 import argparse
 from pathlib import Path
 
@@ -7,7 +7,7 @@ import numpy as np
 
 from oak import dm
 from oak.capture import _screen_indices
-from oak.core import load_reflections, select_devices
+from oak.core import add_common_io_args, get_radiation, load_reflections, select_devices
 
 
 def phase_probes(hkl, seeds, widths):
@@ -19,63 +19,65 @@ def phase_probes(hkl, seeds, widths):
     return shifts
 
 
-def single_sites(cell):
-    """Cover inequivalent P21 x,z positions at 0.15 Å spacing; y is a free origin."""
-    nx, nz = np.ceil([.25*cell.a/.15, .5*cell.c/.15]).astype(int)
-    x, z = np.meshgrid((np.arange(nx)+.5)*.25/nx, (np.arange(nz)+.5)*.5/nz, indexing="ij")
-    sites = np.column_stack((x.ravel(), np.full(x.size, .25), z.ravel()))
-    return sites[np.random.default_rng(100639).permutation(len(sites))].astype(np.float32)
+def asu_sites(cell, sg, step=0.15, smallmol=False):
+    """Cover inequivalent origin-fixed positions in the Gemmi asymmetric brick for any space group."""
+    delta = np.rint([np.array(op.rot, float) / op.DEN - np.eye(3) for op in sg.operations()]).astype(int)
+    brick = gemmi.find_asu_brick(sg)
+    n_free = sum(delta[:, :, j].any() for j in range(3))
+    axes = []
+    for j, length in enumerate((cell.a, cell.b, cell.c)):
+        col = delta[:, :, j]
+        if not col.any():
+            axes.append(np.array([0.25], dtype=np.float32))
+            continue
+        span = min(brick.size[j] / gemmi.Op.DEN, 0.5 if np.all(col % 2 == 0) else 1.0)
+        n = 2 if (smallmol and span <= 0.5) else (4 if smallmol else max(8, min(20 if n_free == 3 else 48, round(length * span / step))))
+        axes.append(((np.arange(n, dtype=np.float32) + 0.5) * (span / n)).astype(np.float32))
+    sites = np.stack(np.meshgrid(*axes, indexing="ij"), -1).reshape(-1, 3).astype(np.float32)
+    return sites[np.random.default_rng(100639).permutation(len(sites))]
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="oak-one", description=__doc__)
-    parser.add_argument("observations")
+    add_common_io_args(parser)
     parser.add_argument("site", nargs="?", help="Optional one-atom PDB in the observation cell")
-    parser.add_argument("--dmin", type=float)
-    parser.add_argument("--device", default="auto")
+    parser.add_argument("--smallmol", action="store_true", help="Use coarse Cheshire sampling and small-molecule DM")
+    parser.add_argument("--step", type=float, default=0.15, help="Macromolecular grid step in Angstroms (default: 0.15)")
     parser.add_argument("-o", "--out", required=True)
     args = parser.parse_args(argv)
-    if any(Path(args.out).resolve() == Path(f).resolve() for f in (args.observations, args.site) if f):
+    if any(Path(args.out).resolve() == Path(f).resolve() for f in (args.hklin, args.site) if f):
         parser.error("Use a separate output path")
-    data = load_reflections(args.observations, "electron", dmin=args.dmin)
-    orthorhombic = data.sg.number == 19 and data.sg.is_reference_setting()
-    if not orthorhombic and data.sg.xhm() != "P 1 21 1":
-        parser.error("Supply standard P21 or P212121 electron diffraction data")
+    rad = get_radiation(args)
+    data = load_reflections(args.hklin, rad, dmin=args.dmin, cell_vals=args.cell, sg_str=args.sg,
+                            ins_path=args.ins, free_col=args.free_col, free_val=args.free_val, hklf3=args.hklf3)
     devices = select_devices(args.device)
-    options = dm.build_parser(require_seed=False).parse_args(["-e", args.observations, "--device", str(devices[0]), "-o", args.out])
+    smallmol = args.smallmol or data.cell.volume < 4000.0
+    flag = {"xray": "-x", "neutron": "-d", "electron": "-e"}[rad]
+    options = dm.build_parser(require_seed=False).parse_args([flag, args.hklin, "--device", str(devices[0]), "-o", args.out])
+    options.smallmol = smallmol
     if args.site:
         st = gemmi.read_structure(args.site)
         atoms = [a for model in st for chain in model for residue in chain for a in residue]
         if len(atoms) != 1 or (st.cell.is_crystal() and not st.cell.is_similar(data.cell, .001, .05)):
             parser.error("Supply exactly one atom in the observation cell")
         sites = np.array([list(data.cell.fractionalize(atoms[0].pos))], dtype=np.float32)
-    if orthorhombic:
-        if not args.site:
-            # Half-cell origin shifts, 222 rotations and inversion cover the other octants.
-            axis = np.array([1, 3], dtype=np.float32) / 16
-            sites = np.stack(np.meshgrid(axis, axis, axis, indexing="ij"), -1).reshape(-1, 3)
-        idx, _, _, phases = _screen_indices(data, sites[:, None], devices, 60, min(8, len(sites)))
-        options.smallmol = True
-        result = dm.run(options, data, seed_phases=phases)
-        print("Selected starting site (fractional)", *sites[idx[result["winner_index"]]])
-        return
-    if args.site:
-        sites[:, 1] = .25
         trials = np.arange(96)
-        probes = phase_probes(data.hkl, 718031+trials, np.where(trials % 2 == 0, .03, .01))
+        probes = phase_probes(data.hkl, 718031 + trials, np.where(trials % 2 == 0, .03, .01))
     else:
-        sites = single_sites(data.cell)
-        trials = np.arange(4)
-        probes = phase_probes(data.hkl, 90313+trials, np.full(4, .03))
+        sites = asu_sites(data.cell, data.sg, args.step, smallmol=smallmol)
+        n_tr = 8 if len(sites) == 1 else (1 if smallmol else 4)
+        trials = np.arange(n_tr)
+        probes = phase_probes(data.hkl, 90313 + trials, np.full(n_tr, .03)) if n_tr > 1 else None
     best = None
+    pack = (probes, None) if probes is not None else None
     for start in range(0, len(sites), 512):
-        block = sites[start:start+512, None, :]
-        xyz, ids = np.repeat(block, len(trials), axis=0), np.tile(trials, len(block))
-        if not args.site:
-            selected, *_ = _screen_indices(data, xyz, devices, 60, min(96, len(xyz)), (probes, ids))
-            xyz, ids = xyz[selected], ids[selected]
-        idx, cc, _, phases = _screen_indices(data, xyz, devices, 160, min(8, len(xyz)), (probes, ids))
-        print(f"Single sites {start+len(block)}/{len(sites)}, best medium E correlation {cc[0]:.4f}", flush=True)
+        block = sites[start:start + 512, None, :]
+        xyz = np.repeat(block, len(trials), axis=0)
+        ids = np.tile(trials, len(block))
+        if pack is not None and not args.site and len(xyz) > 96:
+            sel, *_ = _screen_indices(data, xyz, devices, 60, 96, (probes, ids))
+            xyz, ids = xyz[sel], ids[sel]
+        idx, cc, _, phases = _screen_indices(data, xyz, devices, 160 if not smallmol else 60, min(8, len(xyz)), (probes, ids) if probes is not None else None)
         if best is None or cc[0] > best[0]:
             best = cc[0], xyz[idx, 0], phases
         if cc[0] > .28:

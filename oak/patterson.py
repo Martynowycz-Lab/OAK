@@ -1,5 +1,6 @@
 """Origin-free three-image Patterson superpositions for small-molecule P1 starts."""
 import numpy as np
+from scipy.ndimage import maximum_filter
 
 from oak.core import OakData, optimal_grid_shape
 
@@ -14,11 +15,7 @@ def minimum_seeds(data: OakData, trials: int) -> np.ndarray:
     lattice[tuple(h.T)] = lattice[tuple(-h.T)] = e**2 - 1
     pat = np.fft.ifftn(lattice).real
     pat /= max(float(pat.std()), 1e-12)
-    axes = (0, 1, 2)
-    maxima = np.ones(shape, dtype=bool)
-    for offset in np.ndindex(3, 3, 3):
-        maxima &= pat >= np.roll(pat, tuple(i-1 for i in offset), axes)
-    sites = np.argwhere(maxima)
+    sites = np.argwhere(pat == maximum_filter(pat, size=3, mode="wrap"))
     size = np.array(shape)
     orth = np.array(data.cell.orth.mat.tolist())
     def distance(delta):
@@ -28,6 +25,7 @@ def minimum_seeds(data: OakData, trials: int) -> np.ndarray:
     x, y, z = signed.T
     unique = (x > 0) | ((x == 0) & (y > 0)) | ((x == 0) & (y == 0) & (z > 0))
     vectors = sites[unique & (distance(sites) > 1.1)]
+    axes = (0, 1, 2)
     seeds = []
     for v in vectors[np.argsort(-pat[tuple(vectors.T)])[:max(4, (trials+3)//4)]]:
         pair = np.minimum(pat, np.roll(pat, v, axes))

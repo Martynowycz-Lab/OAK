@@ -90,7 +90,6 @@ def _work_patterson_band(data: OakData, d_high: float, d_low: float = 5.0) -> np
     return (pat - float(np.mean(pat))) / (float(np.std(pat)) + 1e-8)
 
 def _cheshire_axes(cell: gemmi.UnitCell, sg: gemmi.SpaceGroup) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    if sg.xhm() == "P 1 21 1": return np.linspace(0.0, 0.25, 34, endpoint=True, dtype=np.float32), np.array([0.25], dtype=np.float32), np.linspace(0.0, 0.50, 36, endpoint=False, dtype=np.float32)
     brick = gemmi.find_asu_brick(sg)
     delta = np.rint(_sg_matrices(sg)[0] - np.eye(3)).astype(int)
     axes = []
@@ -336,11 +335,10 @@ def run_6d_fragment_search(data: OakData, args: argparse.Namespace, devs: list[t
                         tn = (ll0 * reliability).sum(1)[:, None] + n_vox * torch.fft.ifftn(
                             grid.view(B, nx, ny, nz), dim=(-3,-2,-1)).real.reshape(B, -1)
                     surface = tn.reshape(B, nx, ny, nz)
-                    if f_fix is None and data.sg.xhm() == "P 1 21 1":
-                        # y is a free origin; translations by a/2 and c/2 are equivalent.
-                        surface = surface[:, :nx//2, :1, :nz//2]
-                    if G == 1 and f_fix is None:
-                        surface = surface[:, :1, :1, :1]
+                    if f_fix is None:
+                        delta = np.rint(R_ops - np.eye(3)).astype(int)
+                        sl = [slice(0, 1) if not delta[:, :, j].any() else (slice(0, max(1, n // 2)) if np.all(delta[:, :, j] % 2 == 0) else slice(0, n)) for j, n in enumerate((nx, ny, nz))]
+                        surface = surface[:, sl[0], sl[1], sl[2]]
                     tv, ti = torch.topk(surface.reshape(B, -1), k=min(3, surface[0].numel()))
                     iy, iz = surface.shape[-2:]
                     tv_n, ti_n, r_n = tv.cpu().numpy(), ti.cpu().numpy(), rs.cpu().numpy()

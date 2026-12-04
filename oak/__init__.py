@@ -11,7 +11,7 @@ SUBCOMMANDS = {
     "solve": ("oak.solve", "Cold P1 phasing, symmetry discovery and small-molecule site picking"),
     "prep": ("oak.prep", "Inspect, normalize, anisotropy-level, or P1-expand reflection files (.mtz/.hkl/XDS/.cif)"),
     "seed": ("oak.seed", "Generate ab initio heavy-atom / disulfide / secondary-structure fragment seeds"),
-    "one": ("oak.one", "Single-atom phasing of P21 electron diffraction data"),
+    "one": ("oak.one", "Single-atom phasing in any space group"),
     "dm": ("oak.dm", "Atomic or neighborhood-weighted density modification with signed neutron density"),
     "polish": ("oak.polish", "Model-assisted phase polishing and signed residual maps"),
     "debias": ("oak.debias", "32-box symmetry-invariant Composite-OMIT + SOI phase-bias erasure & decoy pruning"),
