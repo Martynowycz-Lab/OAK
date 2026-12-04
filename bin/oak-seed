@@ -1,0 +1,3 @@
+#!/bin/sh
+export PYTHONPATH="$(dirname "$0")/..${PYTHONPATH:+:$PYTHONPATH}"
+exec "${OAK_PYTHON:-python3}" -m oak.seed "$@"

@@ -1,0 +1,22 @@
+# Python environments & caches
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+.DS_Store
+
+# Internal scratch, backups, and run outputs
+_backup_20261124_oak/
+output/
+
+# Ignore all example data by default, except public test fixtures needed by pytest
+examples_data/*
+!examples_data/4fc1-sf.cif
+!examples_data/crambin_neutron_4fc1.mtz
+!examples_data/crambin_9pis_0p85A.mtz
+!examples_data/crambin_xray_1ejg_0p85A.mtz
+!examples_data/tyrosine_p1.mtz

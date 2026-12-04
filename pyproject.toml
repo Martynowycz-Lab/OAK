@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "oak"
+version = "1.0.0"
+description = "OAK (Oscillating Atomic Kernel): Multi-radiation (-x X-ray, -d Neutron, -e Electron) direct phasing, density modification, phase-bias erasure, symmetry discovery, and omit peak finding."
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+    "gemmi>=0.6.5",
+    "torch>=2.0",
+]
+
+[project.scripts]
+oak = "oak:main"
+oak-solve = "oak.solve:main"
+oak-prep = "oak.prep:main"
+oak-seed = "oak.seed:main"
+oak-dm = "oak.dm:main"
+oak-one = "oak.one:main"
+oak-polish = "oak.polish:main"
+oak-debias = "oak.debias:main"
+oak-sym = "oak.sym:main"
+oak-peak = "oak.peak:main"
+
+[tool.setuptools.packages.find]
+include = ["oak*"]
